@@ -1316,7 +1316,7 @@
       return JSON.parse(new TextDecoder().decode(gunzipSync(new Uint8Array(gz))));
     }
     async function encryptPayload(password, payload) {
-      const rounds = 6e5;
+      const rounds = 2000000;
       const head = new Uint8Array(HEADER_LEN);
       head.set(new TextEncoder().encode("ZVL1"));
       new DataView(head.buffer).setUint32(4, rounds);

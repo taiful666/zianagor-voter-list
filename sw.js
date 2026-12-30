@@ -1,5 +1,5 @@
 // Raise VERSION (and ?v= in index.html) whenever app.js or app.css changes.
-const VERSION = "4";
+const VERSION = "5";
 const CACHE = "zianagar-voter-v" + VERSION;
 const CORE = ["./", "./manifest.json", "./logo.jpg", "./icon-192.png",
   "./app.css?v=" + VERSION, "./app.js?v=" + VERSION,
