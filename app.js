@@ -2178,11 +2178,13 @@
             <input id="adm-old" type="password" autocomplete="current-password" aria-label="বর্তমান পাসওয়ার্ড" placeholder="বর্তমান পাসওয়ার্ড" class="w-full px-2.5 py-2 rounded-lg border border-slate-300 text-sm" />
             <input id="adm-new" type="password" autocomplete="new-password" aria-label="নতুন পাসওয়ার্ড" placeholder="নতুন পাসওয়ার্ড (না বদলালে খালি রাখুন)" class="w-full px-2.5 py-2 rounded-lg border border-slate-300 text-sm" />
             <input id="adm-new2" type="password" autocomplete="new-password" aria-label="নতুন পাসওয়ার্ড আবার" placeholder="নতুন পাসওয়ার্ড আবার লিখুন" class="w-full px-2.5 py-2 rounded-lg border border-slate-300 text-sm" />
+            <button id="adm-link" type="button" class="px-3.5 py-2 rounded-lg border border-slate-300 text-slate-800 text-sm font-semibold">কর্মীদের লিংক কপি</button>
             <button id="adm-build" type="button" class="px-3.5 py-2 rounded-lg bg-[#0B3B2E] text-white text-sm font-semibold disabled:opacity-60">নতুন ফাইল তৈরি করুন</button>
             <p id="adm-msg" role="status" class="text-xs font-semibold text-slate-800"></p>
           </div>
         </details>`;
       document.getElementById("adm-build").addEventListener("click", rebuildDataFile);
+      document.getElementById("adm-link").addEventListener("click", copyStaffLink);
       const m = document.getElementById("settings-modal");
       m.classList.remove("hidden");
       m.classList.add("flex");
@@ -2557,7 +2559,7 @@
         showInstall(false);
       }
     });
-    const REMEMBER_MS = 7 * 24 * 60 * 60 * 1e3;
+    const REMEMBER_MS = 30 * 24 * 60 * 60 * 1e3;
     const IDLE_MS = 30 * 60 * 1e3;
     function keyStore(mode, run) {
       return new Promise((resolve, reject) => {
@@ -2649,6 +2651,48 @@
         lockBtn.textContent = "তালিকা খুলুন";
       }
     });
+    // Staff link: https://.../#k=<password>. The part after # is never sent to any server,
+    // and it is removed from the address bar as soon as it has been read.
+    function takeLinkPassword() {
+      const hit = /^#k=(.+)$/.exec(location.hash);
+      if (!hit) return "";
+      history.replaceState(null, "", location.pathname + location.search);
+      try { return decodeURIComponent(hit[1]); } catch (_) { return ""; }
+    }
+    async function openWithLink(password) {
+      lockForm.classList.add("hidden");
+      showLockError("");
+      lockMsg.textContent = "তালিকা খোলা হচ্ছে...";
+      try {
+        const enc = await fetchEncrypted().catch(() => { throw new Error("NETWORK"); });
+        const key = await keyFor(password, enc);
+        const payload = await decryptPayload(key, enc);
+        await rememberKey(key);
+        loadDatabase(payload);
+      } catch (err) {
+        showLockForm();
+        showLockError(err.name === "OperationError" ? "এই লিংকটি আর কাজ করে না। নতুন লিংক চেয়ে নিন, অথবা পাসওয়ার্ড দিন।"
+          : "তালিকার ফাইল আনা যায়নি। ইন্টারনেট দেখে লিংকে আবার চাপুন।");
+      }
+    }
+    window.addEventListener("hashchange", () => {
+      const password = takeLinkPassword();
+      if (password && !ALL_VOTERS.length) openWithLink(password);
+    });
+    async function copyStaffLink() {
+      const msg = document.getElementById("adm-msg");
+      const password = document.getElementById("adm-old").value.trim();
+      msg.textContent = "তৈরি হচ্ছে...";
+      try {
+        const enc = await fetchEncrypted();
+        await decryptPayload(await keyFor(password, enc), enc);
+        const link = location.origin + location.pathname + "#k=" + encodeURIComponent(password);
+        await navigator.clipboard.writeText(link);
+        msg.textContent = "কর্মীদের লিংক কপি হয়েছে। শুধু বিশ্বস্ত কর্মীদের পাঠান।";
+      } catch (err) {
+        msg.textContent = err.name === "OperationError" ? "বর্তমান পাসওয়ার্ড মেলেনি।" : "লিংক কপি করা যায়নি, আবার চেষ্টা করুন।";
+      }
+    }
     async function rebuildDataFile() {
       const msg = document.getElementById("adm-msg");
       const btn = document.getElementById("adm-build");
@@ -2684,11 +2728,13 @@
         lockMsg.textContent = "এই ব্রাউজারে অ্যাপটি চলবে না। Chrome আপডেট করে https লিংক থেকে খুলুন।";
         return;
       }
+      const linkPass = takeLinkPassword();
+      if (linkPass) return openWithLink(linkPass);
       const saved = await rememberedKey();
       if (!saved) return showLockForm();
       if (saved.until < Date.now()) {
         await forgetKey();
-        return showLockForm("৭ দিন হয়ে গেছে, আবার পাসওয়ার্ড দিন");
+        return showLockForm("৩০ দিন হয়ে গেছে, আবার পাসওয়ার্ড দিন বা কর্মীদের লিংকে চাপুন");
       }
       lockMsg.textContent = "তালিকা খোলা হচ্ছে...";
       try {
